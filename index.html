@@ -927,12 +927,14 @@ function paymentStatus(customerId, bulan, biaya) {
   const bill = Number(biaya || 0);
   return {paid, remaining:Math.max(0,bill-paid), complete:bill > 0 && paid >= bill};
 }
+/* Tunggakan hanya ditagih paling jauh 1 bulan sebelum bulan berjalan */
+const oldestPayable = () => shiftMonth(currentMonth(), -1);
 function previousUnpaidMonths(customer, beforeMonth = currentMonth()) {
   const end = beforeMonth;
   const start = String(customer.tglPasang || '').slice(0, 7);
   if (!/^\d{4}-\d{2}$/.test(start) || start >= end) return [];
   const months = [];
-  let cursor = start;
+  let cursor = start > oldestPayable() ? start : oldestPayable();
   // Batasi rentang agar data lama/tanggal keliru tidak membuat proses terlalu berat.
   for (let i = 0; cursor < end && i < 60; i++, cursor = shiftMonth(cursor, 1)) {
     if (paymentStatus(customer.id, cursor, customer.biaya).remaining > 0) months.push(cursor);
@@ -968,6 +970,7 @@ function openPayment(customerId, bulan = ui.payMonth || currentMonth()) {
   const c = state.customers.find(x => x.id === customerId);
   if (!c) return;
   if (!(Number(c.biaya) > 0)) { toast('Biaya paket pelanggan belum diisi', 'warn'); return; }
+  if (bulan < oldestPayable()) { toast('Tunggakan hanya bisa dibayar 1 bulan sebelumnya', 'warn'); return; }
   if (bulan > currentMonth()) { toast('Pembayaran bulan ke depan belum bisa dicatat', 'warn'); return; }
   const old = previousUnpaidMonths(c, bulan);
   const oldTotal = old.reduce((sum,m) => sum + paymentStatus(customerId,m,c.biaya).remaining, 0);
@@ -1505,11 +1508,11 @@ function paintPayments() {
     const actions=entries.map(p=>`<button class="icon-btn" title="Unduh kuitansi foto" onclick="downloadReceiptImage('${p.id}')">${ICONS.print}</button><button class="icon-btn danger" title="Batalkan pembayaran ini" onclick="cancelPayment('${c.id}','${m}','${p.id}')">${ICONS.trash}</button>`).join('');
     const prev = shiftMonth(m, -1), last = paymentStatus(c.id, prev, c.biaya);
     const pasang = String(c.tglPasang || '').slice(0,7);
-    const lastHtml = pasang && pasang > prev && !last.paid ? '' : `<div class="balance-note">${monthLabel(prev)}: ${last.complete ? 'Lunas' : last.paid > 0 ? 'Terbayar ' + rp(last.paid) + ' · Sisa ' + rp(last.remaining) : 'Belum ada pembayaran'}</div>`;
-    const lastButton = last.complete ? '' : `<button class="btn btn-ghost btn-sm" onclick="openPayment('${c.id}','${prev}')">Catat bulan lalu</button>`;
+    const lastHtml = (prev < oldestPayable() || (pasang && pasang > prev)) && !last.paid ? '' : `<div class="balance-note">${monthLabel(prev)}: ${last.complete ? 'Lunas' : last.paid > 0 ? 'Terbayar ' + rp(last.paid) + ' · Sisa ' + rp(last.remaining) : 'Belum ada pembayaran'}</div>`;
+    const lastButton = last.complete || prev < oldestPayable() || prev > currentMonth() ? '' : `<button class="btn btn-ghost btn-sm" onclick="openPayment('${c.id}','${prev}')">Catat bulan lalu</button>`;
     const arrears = previousUnpaidMonths(c, currentMonth());
     const arrearsButton = arrears.length ? `<button class="btn btn-ghost btn-sm" title="Bayar tunggakan bulan sebelumnya" onclick="openArrearsPayment('${c.id}')">Tunggakan (${arrears.length})</button>` : '';
-    return `<tr><td>${custCell(c)}</td><td>${esc(c.paket||'—')}</td><td class="num"><span class="amt">${rp(c.biaya)}</span></td><td><span class="due-day">Tgl ${c.jatuhTempo}</span></td><td>${statusHtml}${entries.length?`<div class="pay-date">${entries.length} transaksi</div>`:''}${arrears.length?`<span class="arrears-note">${arrears.length} bulan sebelumnya belum lunas</span>`:''}${lastHtml}</td><td><div class="row-actions">${actions}${arrearsButton}${lastButton}${status.complete?'':`<button class="btn btn-primary btn-sm" onclick="openPayment('${c.id}','${m}')">${status.paid?'Tambah cicilan':'Catat bayar'}</button>`}</div></td></tr>`;
+    return `<tr><td>${custCell(c)}</td><td>${esc(c.paket||'—')}</td><td class="num"><span class="amt">${rp(c.biaya)}</span></td><td><span class="due-day">Tgl ${c.jatuhTempo}</span></td><td>${statusHtml}${entries.length?`<div class="pay-date">${entries.length} transaksi</div>`:''}${arrears.length?`<span class="arrears-note">${arrears.length} bulan sebelumnya belum lunas</span>`:''}${lastHtml}</td><td><div class="row-actions">${actions}${arrearsButton}${lastButton}${status.complete||m<oldestPayable()?'':`<button class="btn btn-primary btn-sm" onclick="openPayment('${c.id}','${m}')">${status.paid?'Tambah cicilan':'Catat bayar'}</button>`}</div></td></tr>`;
   }).join('');
 }
 
@@ -1767,7 +1770,7 @@ function vouchersHTML() {
           <label class="field"><span>Panjang kode (digit)</span><input type="number" name="digit" min="4" max="10" value="${esc(c.digit)}" required></label>
           <label class="field"><span>Masa aktif</span><input name="masa" list="vMasa" value="${esc(c.masa)}" placeholder="Contoh: 1 Hari" required>
             <datalist id="vMasa"><option value="1 Jam"><option value="3 Jam"><option value="1 Hari"><option value="3 Hari"><option value="7 Hari"><option value="30 Hari"></datalist></label>
-          <label class="field"><span>Gaya desain</span><select name="gaya"><option value="modern" ${c.gaya !== 'hitam' ? 'selected' : ''}>Modern kuning</option><option value="hitam" ${c.gaya === 'hitam' ? 'selected' : ''}>Modern hitam</option></select></label>
+          <label class="field"><span>Gaya desain</span><select name="gaya"><option value="modern" ${c.gaya !== 'hitam' ? 'selected' : ''}>Modern (kuning)</option><option value="hitam" ${c.gaya === 'hitam' ? 'selected' : ''}>Mode hitam</option></select></label>
           <label class="field"><span>Harga (Rp)</span><input type="number" name="harga" min="0" step="500" value="${esc(c.harga)}" required></label>
         </div>
         <div class="modal-actions" style="margin-top:18px"><button class="btn btn-primary" type="submit">Buat Voucher</button></div>
