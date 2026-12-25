@@ -940,85 +940,105 @@ function previousUnpaidMonths(customer, beforeMonth = currentMonth()) {
   return months;
 }
 
-function openArrearsPayment(customerId) {
-  const c = state.customers.find(x => x.id === customerId);
-  if (!c) return;
-  const months = previousUnpaidMonths(c, currentMonth());
-  if (!months.length) { toast('Tidak ada tunggakan bulan sebelumnya', 'warn'); return; }
-  openPayment(customerId, currentMonth(), true);
+/* Satu kali bayar bisa terbagi ke beberapa bulan: id = "<transaksi>.<urutan>" */
+const trxKey = id => String(id).split('.')[0];
+const trxEntries = p => state.payments.filter(x => trxKey(x.id) === trxKey(p.id)).sort((a,b) => a.bulan.localeCompare(b.bulan));
+/* Pemasukan = uang yang diterima pada bulan itu (tanggal bayar), bukan periode tagihan */
+const receivedIn = m => state.payments.filter(p => String(p.tanggal || p.bulan).slice(0,7) === m);
+
+/* Bagi nominal: tunggakan terlama -> bulan terpilih -> s/d bulan berjalan (tidak ada bayar di muka) */
+function allocatePayment(c, bulan, amount, payOld) {
+  const out = [];
+  if (!(Number(c.biaya) > 0)) return out;
+  const add = m => {
+    const due = paymentStatus(c.id, m, c.biaya).remaining;
+    const jumlah = Math.min(amount, due);
+    if (jumlah > 0) { out.push({bulan:m, jumlah, sisa:due - jumlah}); amount -= jumlah; }
+  };
+  if (payOld) previousUnpaidMonths(c, bulan).forEach(add);
+  for (let i = 0, m = bulan; amount > 0 && m <= currentMonth() && i < 120; i++, m = shiftMonth(m, 1)) add(m);
+  return out;
 }
 
-function openPayment(customerId, bulan = ui.payMonth || currentMonth(), includePrevious = false) {
+function openArrearsPayment(customerId) {
+  openPayment(customerId, currentMonth());
+}
+
+function openPayment(customerId, bulan = ui.payMonth || currentMonth()) {
   const c = state.customers.find(x => x.id === customerId);
   if (!c) return;
-  const next = shiftMonth(bulan, 1);
-  const a = paymentStatus(customerId, bulan, c.biaya);
-  const b = paymentStatus(customerId, next, c.biaya);
-  const targetMonths = includePrevious ? [...previousUnpaidMonths(c, bulan), bulan].filter((m, i, arr) => arr.indexOf(m) === i) : [bulan];
-  const prev = shiftMonth(bulan, -1);
-  const pasang = String(c.tglPasang || '').slice(0, 7);
-  const prevDue = (!pasang || pasang <= prev) ? paymentStatus(customerId, prev, c.biaya).remaining : 0;
-  const targetTotal = targetMonths.reduce((sum, m) => sum + paymentStatus(customerId, m, c.biaya).remaining, 0);
-  if (targetTotal <= 0 && (includePrevious || (prevDue <= 0 && b.remaining <= 0))) { toast('Tagihan yang dipilih sudah lunas', 'warn'); return; }
-  // Jika bulan ini sudah lunas, langsung pilih bulan yang masih ada tagihannya.
-  const usePrev = !includePrevious && targetTotal <= 0 && prevDue > 0;
-  const useNext = !includePrevious && targetTotal <= 0 && !usePrev;
-  const initial = usePrev ? prevDue : useNext ? b.remaining : targetTotal;
+  if (!(Number(c.biaya) > 0)) { toast('Biaya paket pelanggan belum diisi', 'warn'); return; }
+  if (bulan > currentMonth()) { toast('Pembayaran bulan ke depan belum bisa dicatat', 'warn'); return; }
+  const old = previousUnpaidMonths(c, bulan);
+  const oldTotal = old.reduce((sum,m) => sum + paymentStatus(customerId,m,c.biaya).remaining, 0);
+  const now = paymentStatus(customerId, bulan, c.biaya).remaining;
+  const maxPay = allocatePayment(c, bulan, Number.MAX_SAFE_INTEGER, true).reduce((sum,a) => sum + a.jumlah, 0);
+  if (maxPay <= 0) { toast('Tagihan sampai bulan ini sudah lunas', 'warn'); return; }
+  const quick = [];
+  if (now > 0) quick.push([monthLabel(bulan), now]);
+  if (oldTotal > 0) { quick.push(['Tunggakan lama', oldTotal]); if (now > 0) quick.push(['Semua', oldTotal + now]); }
   openModal(`
     <div class="modal-head"><div><h2>Catat Pembayaran</h2><p class="muted small" style="margin:3px 0 0">${esc(c.nama)} · ${monthLabel(bulan)}</p></div>
       <button class="icon-btn" onclick="closeModal()" aria-label="Tutup">✕</button></div>
     <form id="paymentForm">
+      <div class="pay-choice" style="margin-bottom:14px"><span>Tagihan ${monthLabel(bulan)}: <b>${now > 0 ? rp(now) : 'Lunas'}</b><br>Tunggakan bulan sebelumnya: <b>${oldTotal > 0 ? rp(oldTotal) + ' (' + old.length + ' bulan)' : 'Tidak ada'}</b></span></div>
       <div class="form-grid">
-        <label class="field"><span>Jumlah dibayar (Rp) *</span><input name="jumlah" id="payAmount" type="number" min="1" step="1" required value="${initial}"></label>
-        <label class="field"><span>Tanggal bayar</span><input name="tanggal" type="date" required value="${todayISO()}"></label>
+        <label class="field"><span>Nominal diterima (Rp) *</span><input name="jumlah" id="payAmount" type="number" inputmode="numeric" min="1" step="1" required placeholder="Ketik uang yang dibayar"></label>
+        <label class="field"><span>Tanggal bayar</span><input name="tanggal" type="date" required max="${todayISO()}" value="${todayISO()}"></label>
         <label class="field"><span>Metode</span><select name="metode"><option>Transfer</option><option>Tunai</option><option>QRIS</option><option>Lainnya</option></select></label>
-        <label class="field"><span>Catatan</span><input name="catatan" placeholder="Contoh: cicilan pertama"></label>
+        <label class="field"><span>Catatan</span><input name="catatan" placeholder="Contoh: titip bayar"></label>
       </div>
-      ${includePrevious ? `<div class="pay-choice" style="margin-top:14px"><span><b>Pelunasan tunggakan sebelumnya</b><br>${targetMonths.map(monthLabel).join(' · ')}. Pembayaran dialokasikan dari bulan paling lama terlebih dahulu.</span></div>` : `${prevDue > 0 ? `<label class="pay-choice" style="margin-top:14px"><input type="checkbox" name="withPrev" id="withPrev" ${usePrev ? 'checked' : ''}>
-        <span><b>Gabung bulan lalu + bulan sekarang</b><br>${monthLabel(prev)} tersisa ${rp(prevDue)} · ${monthLabel(bulan)} tersisa ${rp(a.remaining)}. Dibayar dari bulan lalu terlebih dahulu.</span></label>` : ''}<label class="pay-choice" style="margin-top:14px"><input type="checkbox" name="doubleMonth" id="doubleMonth" ${b.complete ? 'disabled' : ''} ${useNext ? 'checked' : ''}>
-        <span><b>Bayar bulan sekarang + bulan depan</b><br>${monthLabel(bulan)} tersisa ${rp(a.remaining)} · ${monthLabel(next)} tersisa ${rp(b.remaining)}. Pembayaran akan dialokasikan berurutan ke bulan sekarang lalu bulan depan.</span></label>`}
-      <div class="pay-hint">Pembayaran kurang dari tagihan otomatis tercatat sebagai cicilan. Sisa tagihan tetap terlihat sampai lunas.</div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">${quick.map(([label,n]) => `<button type="button" class="btn btn-soft btn-sm" data-fill="${n}">${label}: ${rp(n)}</button>`).join('')}</div>
+      ${oldTotal > 0 ? `<label class="pay-choice" style="margin-top:12px"><input type="checkbox" name="payOld" id="payOld" checked><span><b>Potong tunggakan lama dulu</b><br>Hapus centang jika uang ini bukan untuk tunggakan lama.</span></label>` : ''}
+      <div class="pay-hint" id="payPreview" aria-live="polite" style="margin-top:12px"></div>
       <div class="modal-actions"><button type="button" class="btn btn-ghost" onclick="closeModal()">Batal</button>
         <button type="submit" class="btn btn-ghost">Simpan</button>
         <button type="submit" class="btn btn-primary" data-print="1">Simpan &amp; Unduh Foto</button></div>
     </form>`);
-  const checkbox = $('#doubleMonth');
-  const amount = $('#payAmount');
-  const prevBox = $('#withPrev');
-  const hitung = () => { amount.value = a.remaining + (prevBox && prevBox.checked ? prevDue : 0) + (checkbox && checkbox.checked ? b.remaining : 0) || ''; };
-  [prevBox, checkbox].forEach(el => el && el.addEventListener('change', hitung));
-  $('#paymentForm').addEventListener('submit', e => submitPayment(e, customerId, bulan, includePrevious ? targetMonths : null));
+  const amount = $('#payAmount'), box = $('#payOld');
+  const preview = () => {
+    const nominal = Math.floor(Number(amount.value) || 0);
+    const limit = allocatePayment(c, bulan, Number.MAX_SAFE_INTEGER, !!(box && box.checked)).reduce((sum,a) => sum + a.jumlah, 0);
+    amount.max = limit;
+    if (nominal > limit) { $('#payPreview').innerHTML = `<b class="text-red">Nominal melebihi tagihan sampai bulan ini (maksimal ${rp(limit)}).</b>`; return; }
+    const list = allocatePayment(c, bulan, nominal, !!(box && box.checked));
+    $('#payPreview').innerHTML = list.length
+      ? '<b>Pembagian pembayaran:</b><br>' + list.map(a => `${monthLabel(a.bulan)}: ${rp(a.jumlah)} — ${a.sisa > 0 ? 'sisa ' + rp(a.sisa) : 'lunas'}`).join('<br>')
+      : 'Isi nominal sesuai uang yang diterima. Kurang dari tagihan tercatat cicilan. Pembayaran bulan ke depan tidak diterima.';
+  };
+  amount.addEventListener('input', preview);
+  if (box) box.addEventListener('change', preview);
+  document.querySelectorAll('#paymentForm [data-fill]').forEach(b => b.addEventListener('click', () => { amount.value = b.dataset.fill; preview(); }));
+  preview();
+  $('#paymentForm').addEventListener('submit', e => submitPayment(e, customerId, bulan));
 }
-function submitPayment(e, customerId, bulan, selectedMonths = null) {
+function submitPayment(e, customerId, bulan) {
   e.preventDefault();
   const f = e.target;
-  let amount = Math.max(0, Number(f.jumlah.value) || 0);
-  if (!amount) { toast('Jumlah pembayaran harus lebih dari 0', 'err'); return; }
+  const amount = Math.floor(Number(f.jumlah.value) || 0);
+  if (amount <= 0) { toast('Jumlah pembayaran harus lebih dari 0', 'err'); return; }
   const c = state.customers.find(x => x.id === customerId);
   if (!c) return;
-  const months = selectedMonths || [...(f.withPrev && f.withPrev.checked ? [shiftMonth(bulan,-1)] : []), bulan, ...(f.doubleMonth && f.doubleMonth.checked ? [shiftMonth(bulan,1)] : [])];
-  const added = [];
-  for (const m of months) {
-    if (amount <= 0) break;
-    const due = paymentStatus(customerId,m,c.biaya).remaining;
-    if (due <= 0) continue;
-    const allocated = Math.min(amount,due);
-    const p = {id:uid(),customerId,bulan:m,jumlah:allocated,tanggal:f.tanggal.value || todayISO(),metode:f.metode.value,catatan:f.catatan.value.trim(),tipo:'cicilan'};
-    state.payments.push(p); added.push(p); amount -= allocated;
-  }
-  if (!added.length) { toast('Tagihan yang dipilih sudah lunas', 'warn'); return; }
+  if (f.tanggal.value > todayISO()) { toast('Tanggal bayar tidak boleh di masa depan', 'err'); return; }
+  const list = allocatePayment(c, bulan, amount, !!(f.payOld && f.payOld.checked));
+  if (list.reduce((sum,a) => sum + a.jumlah, 0) !== amount) { toast('Nominal melebihi tagihan sampai bulan ini', 'err'); return; }
+  const trx = uid();
+  const added = list.map((a,i) => ({id:trx + '.' + i, customerId, bulan:a.bulan, jumlah:a.jumlah, tanggal:f.tanggal.value || todayISO(), metode:f.metode.value, catatan:f.catatan.value.trim(), tipo:'cicilan'}));
+  state.payments.push(...added);
   const shouldPrint = e.submitter && e.submitter.dataset.print === '1';
-  save(); closeModal(); toast(amount > 0 ? 'Pembayaran tersimpan; kelebihan dana tidak dialokasikan' : 'Pembayaran tersimpan'); route();
-  if (shouldPrint) setTimeout(() => added.forEach(p => downloadReceiptImage(p.id)), 180);
+  save(); closeModal(); toast('Pembayaran ' + rp(amount) + ' tersimpan'); route();
+  if (shouldPrint) setTimeout(() => downloadReceiptImage(added[0].id), 180);
 }
 
 async function cancelPayment(customerId, bulan, paymentId) {
   const p = paymentId ? state.payments.find(x => x.id === paymentId) : state.payments.find(x => x.customerId === customerId && x.bulan === bulan);
   if (!p) return;
   const c = state.customers.find(x => x.id === p.customerId);
-  const ok = await confirmDialog({title:'Batalkan pembayaran?',message:`Cicilan ${esc(c ? c.nama : 'pelanggan')} untuk ${monthLabel(p.bulan)} sebesar <b>${rp(p.jumlah)}</b> akan dihapus.`,okText:'Batalkan pembayaran'});
+  const parts = trxEntries(p);
+  const total = parts.reduce((sum,x) => sum + Number(x.jumlah || 0), 0);
+  const ok = await confirmDialog({title:'Batalkan pembayaran?',message:`Pembayaran ${esc(c ? c.nama : 'pelanggan')} sebesar <b>${rp(total)}</b> untuk ${parts.map(x => monthLabel(x.bulan)).join(', ')} akan dihapus.`,okText:'Batalkan pembayaran'});
   if (!ok) return;
-  state.payments = state.payments.filter(x => x.id !== p.id); save(); toast('Pembayaran dibatalkan'); route();
+  state.payments = state.payments.filter(x => trxKey(x.id) !== trxKey(p.id)); save(); toast('Pembayaran dibatalkan'); route();
 }
 
 /* ---------- Kuitansi foto PNG ---------- */
@@ -1026,6 +1046,10 @@ async function downloadReceiptImage(paymentId) {
   const p = state.payments.find(x => x.id === paymentId); if (!p) return;
   const c = state.customers.find(x => x.id === p.customerId); if (!c) return;
   const s = state.settings;
+  const parts = trxEntries(p);
+  const total = parts.reduce((sum,x) => sum + Number(x.jumlah || 0), 0);
+  const multi = parts.length > 1;
+  const periode = multi ? monthLabel(parts[0].bulan) + ' – ' + monthLabel(parts[parts.length - 1].bulan) : monthLabel(p.bulan);
   const status = paymentStatus(c.id, p.bulan, c.biaya);
   const FONT = '"Plus Jakarta Sans", "Segoe UI", Arial, sans-serif';
   try { await Promise.race([Promise.all([document.fonts.load('800 40px "Plus Jakarta Sans"'), document.fonts.load('500 26px "Plus Jakarta Sans"')]), new Promise(r => setTimeout(r, 1200))]); } catch (e) { /* font opsional */ }
@@ -1036,11 +1060,14 @@ async function downloadReceiptImage(paymentId) {
     ['Nama pelanggan', c.nama],
     ['Alamat', c.alamat || '—'],
     ['Paket internet', c.paket || '—'],
-    ['Periode tagihan', monthLabel(p.bulan)],
+    ['Periode tagihan', periode],
     ['Metode pembayaran', p.metode || '—']
   ];
   if (p.catatan) rows.push(['Keterangan', p.catatan]);
-  const summary = [
+  const summary = multi ? parts.map(x => {
+    const st = paymentStatus(c.id, x.bulan, c.biaya);
+    return [monthLabel(x.bulan), rp(x.jumlah) + (st.complete ? ' · Lunas' : ' · sisa ' + rp(st.remaining)), st.complete ? '#12803f' : '#b45309'];
+  }) : [
     ['Total tagihan', rp(c.biaya), '#171717'],
     ['Total terbayar bulan ini', rp(status.paid), '#171717'],
     ['Sisa tagihan', status.remaining > 0 ? rp(status.remaining) : 'Lunas', status.remaining > 0 ? '#b45309' : '#12803f']
@@ -1072,7 +1099,7 @@ async function downloadReceiptImage(paymentId) {
   ctx.textAlign = 'left';
 
   // status
-  const lunas = status.complete;
+  const lunas = parts.every(x => paymentStatus(c.id, x.bulan, c.biaya).complete);
   const label = lunas ? 'LUNAS' : 'CICILAN';
   ctx.font = `800 22px ${FONT}`;
   const pw = ctx.measureText(label).width + 78;
@@ -1090,8 +1117,8 @@ async function downloadReceiptImage(paymentId) {
   ctx.fillStyle = g2; ctx.fillRect(PADX, by, W - PADX * 2, bh);
   ctx.restore();
   ctx.fillStyle = '#b9b7ad'; ctx.font = `600 26px ${FONT}`; ctx.fillText('Jumlah dibayarkan', PADX + 44, by + 64);
-  ctx.fillStyle = '#ffc81e'; ctx.font = `800 82px ${FONT}`; ctx.fillText(rp(p.jumlah), PADX + 44, by + 150);
-  ctx.fillStyle = '#8f8d83'; ctx.font = `500 22px ${FONT}`; ctx.fillText('Periode ' + monthLabel(p.bulan), PADX + 44, by + 192);
+  ctx.fillStyle = '#ffc81e'; ctx.font = `800 82px ${FONT}`; ctx.fillText(rp(total), PADX + 44, by + 150);
+  ctx.fillStyle = '#8f8d83'; ctx.font = `500 22px ${FONT}`; ctx.fillText('Periode ' + periode, PADX + 44, by + 192);
 
   // rincian
   let y = top;
@@ -1239,14 +1266,14 @@ function dashboardHTML() {
   const active = state.customers.filter((c) => c.status === 'aktif');
   const paidIds = new Set(active.filter(c => paymentStatus(c.id,pm,c.biaya).complete).map(c => c.id));
   const unpaid = active.filter((c) => !paidIds.has(c.id)).sort((a, b) => a.jatuhTempo - b.jatuhTempo);
-  const collected = state.payments.filter((p) => p.bulan === pm).reduce((s, p) => s + Number(p.jumlah || 0), 0);
+  const collected = receivedIn(pm).reduce((s, p) => s + Number(p.jumlah || 0), 0);
   const target = active.reduce((s, c) => s + Number(c.biaya || 0), 0);
-  const outstanding = unpaid.reduce((s, c) => s + Number(c.biaya || 0), 0);
+  const outstanding = unpaid.reduce((s, c) => s + paymentStatus(c.id, pm, c.biaya).remaining, 0);
   const paidCount = active.length - unpaid.length;
 
   const months = [];
   for (let i = 5; i >= 0; i--) months.push(shiftMonth(pm, -i));
-  const revenue = months.map((m) => state.payments.filter((p) => p.bulan === m).reduce((s, p) => s + Number(p.jumlah || 0), 0));
+  const revenue = months.map((m) => receivedIn(m).reduce((s, p) => s + Number(p.jumlah || 0), 0));
   const maxRev = Math.max(1, ...revenue);
 
   const recent = [...state.payments]
@@ -1284,7 +1311,7 @@ function dashboardHTML() {
                 <div class="list-name">${esc(c.nama)}</div>
                 <div class="list-meta">Jatuh tempo tgl ${c.jatuhTempo}${late ? ' · <span class="text-red">terlambat</span>' : ''}</div>
               </div>
-              <div class="list-amt">${rp(c.biaya)}</div>
+              <div class="list-amt">${rp(paymentStatus(c.id, pm, c.biaya).remaining)}</div>
               <button class="btn btn-soft btn-sm" onclick="openPayment('${c.id}','${pm}')">Bayar</button>
             </div>`;
           }).join('')}
@@ -1398,9 +1425,9 @@ function bindCustomers() {
 function paymentsHTML() {
   return `
     <div class="page-head">
-      <div><h1>Pembayaran</h1><p class="sub">Catat pembayaran penuh, cicilan, atau dua bulan sekaligus untuk pelanggan aktif.</p></div>
+      <div><h1>Pembayaran</h1><p class="sub">Catat pembayaran penuh, cicilan, atau tunggakan sampai bulan ini untuk pelanggan aktif.</p></div>
       <div class="head-actions">
-        <input type="month" id="payMonth" class="input" style="width:auto" value="${ui.payMonth}">
+        <input type="month" id="payMonth" max="${currentMonth()}" class="input" style="width:auto" value="${ui.payMonth}">
       </div>
     </div>
 
@@ -1422,13 +1449,40 @@ function paymentsHTML() {
         <tbody id="payBody"></tbody>
       </table>
     </div>
-    <p class="muted small" style="margin:12px 2px 0">Hanya pelanggan berstatus aktif yang ditampilkan pada tagihan bulanan.</p>`;
+    <p class="muted small" style="margin:12px 2px 0">Hanya pelanggan berstatus aktif yang ditampilkan pada tagihan bulanan.</p>
+    <div class="card pad" style="margin-top:16px">
+      <div class="card-head"><h3>Riwayat Pembayaran</h3><span class="badge blue" id="histCount"></span></div>
+      <div class="list" id="histList"></div>
+    </div>`;
+}
+
+/* Semua pembayaran dari semua bulan, satu baris per transaksi */
+function paintHistory() {
+  const box = $('#histList'); if (!box) return;
+  const q = ui.searchPay.toLowerCase().trim(), seen = new Set(), rows = [];
+  for (const p of state.payments) {
+    if (seen.has(trxKey(p.id))) continue;
+    seen.add(trxKey(p.id));
+    const c = state.customers.find(x => x.id === p.customerId);
+    if (!c || (q && ![c.nama,c.paket,c.alamat,c.telepon].join(' ').toLowerCase().includes(q))) continue;
+    const parts = trxEntries(p);
+    rows.push({c, p:parts[0], parts, total:parts.reduce((sum,x) => sum + Number(x.jumlah || 0), 0)});
+  }
+  rows.sort((a,b) => String(b.p.tanggal || '').localeCompare(String(a.p.tanggal || '')));
+  $('#histCount').textContent = rows.length + ' transaksi';
+  box.innerHTML = rows.length ? rows.map(r => `<div class="list-row">
+      <div class="list-main"><div class="list-name">${esc(r.c.nama)}</div>
+        <div class="list-meta" style="white-space:normal">Dibayar ${dateLabel(r.p.tanggal)} · untuk ${r.parts.map(x => monthLabel(x.bulan)).join(', ')} · ${esc(r.p.metode || '—')}</div></div>
+      <div class="list-amt">${rp(r.total)}</div>
+      <button class="icon-btn" title="Unduh kuitansi foto" onclick="downloadReceiptImage('${r.p.id}')">${ICONS.print}</button>
+      <button class="icon-btn danger" title="Batalkan pembayaran ini" onclick="cancelPayment('${r.c.id}','${r.p.bulan}','${r.p.id}')">${ICONS.trash}</button>
+    </div>`).join('') : '<div class="mini-empty">Belum ada pembayaran tercatat.</div>';
 }
 
 function paintPayments() {
+  paintHistory();
   const m = ui.payMonth || currentMonth(), active = state.customers.filter(c => c.status === 'aktif');
-  const activeIds = new Set(active.map(c => c.id));
-  const monthPayments = state.payments.filter(p => p.bulan === m && activeIds.has(p.customerId));
+  const monthPayments = receivedIn(m);
   const target = active.reduce((sum,c)=>sum+Number(c.biaya||0),0);
   const collected = monthPayments.reduce((sum,p)=>sum+Number(p.jumlah||0),0);
   const balances = active.map(c=>({c,...paymentStatus(c.id,m,c.biaya)}));
@@ -1437,7 +1491,7 @@ function paintPayments() {
   const summary=$('#paySummary');
   if(summary) summary.innerHTML=[
     statCard({tone:'blue',icon:ICONS.wallet,label:'Target '+monthLabel(m),value:rp(target),sub:`${active.length} pelanggan aktif`}),
-    statCard({tone:'green',icon:ICONS.check,label:'Terkumpul',value:rp(collected),sub:`${balances.filter(x=>x.complete).length} lunas · ${balances.filter(x=>x.paid>0&&!x.complete).length} cicilan`}),
+    statCard({tone:'green',icon:ICONS.check,label:'Diterima '+monthLabel(m),value:rp(collected),sub:`${balances.filter(x=>x.complete).length} lunas · ${balances.filter(x=>x.paid>0&&!x.complete).length} cicilan`}),
     statCard({tone:unpaid.length?'amber':'green',icon:ICONS.alert,label:'Sisa Tagihan',value:rp(outstanding),sub:`${unpaid.length} pelanggan belum lunas`})
   ].join('');
   const q=ui.searchPay.toLowerCase().trim();
@@ -1447,13 +1501,15 @@ function paintPayments() {
   if(!list.length){body.innerHTML=`<tr><td colspan="6"><div class="table-empty">${active.length?'Tidak ada pelanggan yang cocok dengan pencarian.':'Belum ada pelanggan aktif.'}</div></td></tr>`;return;}
   body.innerHTML=list.map(c=>{
     const status=paymentStatus(c.id,m,c.biaya), entries=state.payments.filter(p=>p.customerId===c.id&&p.bulan===m).sort((a,b)=>String(b.tanggal).localeCompare(String(a.tanggal)));
-    const statusHtml=status.complete?`<span class="badge green">Lunas</span><div class="balance-note">Terbayar ${rp(status.paid)}</div>`:status.paid>0?`<span class="badge amber">Cicilan</span><div class="balance-note">Terbayar ${rp(status.paid)} · Sisa ${rp(status.remaining)}</div>`:'<span class="badge amber">Belum bayar</span>';
-    const actions=entries.map(p=>`<button class="icon-btn" title="Unduh kuitansi foto" onclick="downloadReceiptImage('${p.id}')">${ICONS.print}</button><button class="icon-btn danger" title="Batalkan cicilan ini" onclick="cancelPayment('${c.id}','${m}','${p.id}')">${ICONS.trash}</button>`).join('');
-    const lain = state.payments.filter(p=>p.customerId===c.id&&p.bulan!==m&&String(p.tanggal).slice(0,7)===m);
-    const lainHtml = lain.length ? `<div class="balance-note">Juga diterima ${monthLabel(m)}: ${lain.map(p=>`${rp(p.jumlah)} untuk ${monthLabel(p.bulan)}`).join(', ')}</div>` : '';
+    const statusHtml=status.complete?'<span class="badge green">Lunas</span>':status.paid>0?`<span class="badge amber">Cicilan</span><div class="balance-note">Terbayar ${rp(status.paid)} · Sisa ${rp(status.remaining)}</div>`:'<span class="badge amber">Belum bayar</span>';
+    const actions=entries.map(p=>`<button class="icon-btn" title="Unduh kuitansi foto" onclick="downloadReceiptImage('${p.id}')">${ICONS.print}</button><button class="icon-btn danger" title="Batalkan pembayaran ini" onclick="cancelPayment('${c.id}','${m}','${p.id}')">${ICONS.trash}</button>`).join('');
+    const prev = shiftMonth(m, -1), last = paymentStatus(c.id, prev, c.biaya);
+    const pasang = String(c.tglPasang || '').slice(0,7);
+    const lastHtml = pasang && pasang > prev && !last.paid ? '' : `<div class="balance-note">${monthLabel(prev)}: ${last.complete ? 'Lunas' : last.paid > 0 ? 'Terbayar ' + rp(last.paid) + ' · Sisa ' + rp(last.remaining) : 'Belum ada pembayaran'}</div>`;
+    const lastButton = last.complete ? '' : `<button class="btn btn-ghost btn-sm" onclick="openPayment('${c.id}','${prev}')">Catat bulan lalu</button>`;
     const arrears = previousUnpaidMonths(c, currentMonth());
     const arrearsButton = arrears.length ? `<button class="btn btn-ghost btn-sm" title="Bayar tunggakan bulan sebelumnya" onclick="openArrearsPayment('${c.id}')">Tunggakan (${arrears.length})</button>` : '';
-    return `<tr><td>${custCell(c)}</td><td>${esc(c.paket||'—')}</td><td class="num"><span class="amt">${rp(c.biaya)}</span></td><td><span class="due-day">Tgl ${c.jatuhTempo}</span></td><td>${statusHtml}${lainHtml}${entries.length?`<div class="pay-date">${entries.length} transaksi</div>`:''}${arrears.length?`<span class="arrears-note">${arrears.length} bulan sebelumnya belum lunas</span>`:''}</td><td><div class="row-actions">${actions}${arrearsButton}<button class="btn btn-primary btn-sm" onclick="openPayment('${c.id}','${m}')">${status.paid?'Tambah cicilan':'Catat bayar'}</button></div></td></tr>`;
+    return `<tr><td>${custCell(c)}</td><td>${esc(c.paket||'—')}</td><td class="num"><span class="amt">${rp(c.biaya)}</span></td><td><span class="due-day">Tgl ${c.jatuhTempo}</span></td><td>${statusHtml}${entries.length?`<div class="pay-date">${entries.length} transaksi</div>`:''}${arrears.length?`<span class="arrears-note">${arrears.length} bulan sebelumnya belum lunas</span>`:''}${lastHtml}</td><td><div class="row-actions">${actions}${arrearsButton}${lastButton}${status.complete?'':`<button class="btn btn-primary btn-sm" onclick="openPayment('${c.id}','${m}')">${status.paid?'Tambah cicilan':'Catat bayar'}</button>`}</div></td></tr>`;
   }).join('');
 }
 
@@ -1461,7 +1517,8 @@ function bindPayments() {
   const mp = $('#payMonth');
   if (mp) {
     mp.addEventListener('change', (e) => {
-      ui.payMonth = e.target.value || currentMonth();
+      ui.payMonth = e.target.value && e.target.value <= currentMonth() ? e.target.value : currentMonth();
+      e.target.value = ui.payMonth;
       paintPayments();
     });
   }
@@ -1588,55 +1645,49 @@ function generateVouchers() {
   paintVouchers();
 }
 
-/* Gaya "Modern": tiket satu palet (krem → kuning) dengan aksen hitam */
+/* Gaya "Modern": kuning cerah, tata letak kotak (bento), huruf besar */
 function voucherModernSVG(v, uid = 'm', standalone = false) {
   const kode = String(v.kode), n = kode.length;
-  const fsCode = Math.min(250, Math.floor(880 / (n * 0.66)));
-  const codeW = Math.round(n * 0.66 * fsCode);
+  const fsCode = Math.min(230, Math.floor(1250 / (n * 0.72)));
+  const codeW = Math.round(n * 0.72 * fsCode);
   const masa = String(v.masa);
-  const fsMasa = masa.length <= 7 ? 84 : Math.max(44, Math.round(84 * 7 / masa.length));
-  const masaW = Math.min(370, Math.round(masa.length * 0.6 * fsMasa));
-  const angka = (Number(v.harga) || 0).toLocaleString('id-ID');
-  const fsH = angka.length <= 6 ? 128 : Math.max(60, Math.round(128 * 6 / angka.length));
-  const hW = Math.min(380, Math.round(angka.length * 0.6 * fsH));
+  const fsMasa = masa.length <= 7 ? 90 : Math.max(40, Math.round(90 * 7 / masa.length));
+  const masaW = Math.min(360, Math.round(masa.length * 0.6 * fsMasa));
+  const angka = 'Rp' + (Number(v.harga) || 0).toLocaleString('id-ID');
+  const fsH = angka.length <= 7 ? 112 : Math.max(58, Math.round(112 * 7 / angka.length));
+  const hW = Math.min(460, Math.round(angka.length * 0.6 * fsH));
   const F = "font-family=\"'Plus Jakarta Sans','Arial Black','Segoe UI Black','Helvetica Neue',Arial,sans-serif\"";
   const logo = standalone
-    ? `<image href="${KIMO_LOGO_DATA}" x="44" y="36" width="520" height="260" preserveAspectRatio="xMidYMid meet"/>`
-    : `<use href="#vLogoImg" transform="translate(44 36) scale(.9286 .9286)"/>`;
-  const arcs = [300, 220, 140].map((r) => `<path d="M${(900 - r * 0.707).toFixed(1)} ${(1010 - r * 0.707).toFixed(1)}A${r} ${r} 0 0 1 ${(900 + r * 0.707).toFixed(1)} ${(1010 - r * 0.707).toFixed(1)}" fill="none" stroke="#fff" stroke-width="26" stroke-linecap="round" opacity=".28"/>`).join('');
+    ? `<image href="${KIMO_LOGO_DATA}" x="68" y="58" width="420" height="210" preserveAspectRatio="xMidYMid meet"/>`
+    : `<use href="#vLogoImg" transform="translate(68 58) scale(.75)"/>`;
+  const spark = (x, y, k, c) => `<path transform="translate(${x} ${y}) scale(${k})" d="M0-40C5-12 12-5 40 0C12 5 5 12 0 40C-5 12-12 5-40 0C-12-5-5-12 0-40Z" fill="${c}"/>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1536 1024" width="1536" height="1024" role="img" aria-label="Voucher ${esc(kode)}">
 <defs>
-<linearGradient id="${uid}b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fffae6"/><stop offset=".45" stop-color="#ffe680"/><stop offset="1" stop-color="#ffb800"/></linearGradient>
-<pattern id="${uid}d" width="32" height="32" patternUnits="userSpaceOnUse"><circle cx="16" cy="16" r="2.6" fill="#ffb800" opacity=".35"/></pattern>
-<filter id="${uid}s" x="-10%" y="-15%" width="120%" height="140%"><feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#9a6a00" flood-opacity=".22"/></filter>
+<linearGradient id="${uid}b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe14a"/><stop offset="1" stop-color="#ffc300"/></linearGradient>
 <clipPath id="${uid}c"><rect width="1536" height="1024"/></clipPath>
 </defs>
 <g clip-path="url(#${uid}c)">
 <rect width="1536" height="1024" fill="url(#${uid}b)"/>
-<rect width="1090" height="1024" fill="url(#${uid}d)" opacity=".7"/>
-${arcs}
+<circle cx="1500" cy="30" r="270" fill="#ff8a00" opacity=".35"/>
+<circle cx="1500" cy="30" r="170" fill="#ff8a00" opacity=".4"/>
+<rect x="48" y="48" width="460" height="230" rx="52" fill="#fff"/>
 ${logo}
-<text x="604" y="148" ${F} font-size="54" font-weight="800" fill="#111">Internet Cepat</text>
-<text x="604" y="216" ${F} font-size="54" font-weight="800" fill="#0a3cb0">&amp; Stabil</text>
-<text x="72" y="408" ${F} font-size="30" font-weight="800" fill="#111" fill-opacity=".72" letter-spacing="12">KODE VOUCHER</text>
-<g filter="url(#${uid}s)"><rect x="64" y="434" width="962" height="262" rx="64" fill="#fff"/></g>
-<text x="545" y="648" text-anchor="middle" ${F} font-size="${fsCode}" font-weight="900" fill="#111" textLength="${codeW}" lengthAdjust="spacingAndGlyphs">${esc(kode)}</text>
-<rect x="64" y="790" width="962" height="128" rx="64" fill="#111"/>
-<g fill="none" stroke="#ffc81e" stroke-width="10" stroke-linecap="round"><path d="M112 836a38 38 0 0 1 56 0M122 856a22 22 0 0 1 36 0"/></g><circle cx="140" cy="876" r="7" fill="#ffc81e"/>
-<text x="204" y="870" ${F} font-size="46" font-weight="800" font-style="italic" fill="#fff">Tetap Terhubung, Kapan Saja!</text>
-<rect x="1090" y="0" width="446" height="1024" fill="#fff" fill-opacity=".34"/>
-<circle cx="1090" cy="0" r="40" fill="#fff"/><circle cx="1090" cy="1024" r="40" fill="#fff"/>
-<path d="M1090 52V972" stroke="#111" stroke-opacity=".45" stroke-width="4" stroke-dasharray="4 18" stroke-linecap="round"/>
-<g text-anchor="middle">
-<text x="1313" y="196" ${F} font-size="30" font-weight="800" fill="#111" fill-opacity=".72" letter-spacing="10">HARGA</text>
-<text x="1313" y="290" ${F} font-size="62" font-weight="900" fill="#111">Rp</text>
-<text x="1313" y="420" ${F} font-size="${fsH}" font-weight="900" fill="#111" textLength="${hW}" lengthAdjust="spacingAndGlyphs">${esc(angka)}</text>
-<path d="M1170 494H1456" stroke="#111" stroke-opacity=".22" stroke-width="3"/>
-<text x="1313" y="590" ${F} font-size="30" font-weight="800" fill="#111" fill-opacity=".72" letter-spacing="8">MASA AKTIF</text>
-<text x="1313" y="684" ${F} font-size="${fsMasa}" font-weight="900" fill="#111" textLength="${masaW}" lengthAdjust="spacingAndGlyphs">${esc(masa)}</text>
-<circle cx="1313" cy="858" r="68" fill="#111"/>
-<g fill="none" stroke="#ffc81e" stroke-width="11" stroke-linecap="round"><path d="M1276 842a52 52 0 0 1 74 0M1291 860a30 30 0 0 1 44 0"/></g><circle cx="1313" cy="884" r="8" fill="#ffc81e"/>
-</g>
+<text x="556" y="150" ${F} font-size="78" font-weight="900" fill="#111" letter-spacing="-2">Internet Cepat</text>
+<text x="556" y="240" ${F} font-size="78" font-weight="900" fill="#111" letter-spacing="-2">&amp; Stabil</text>
+${spark(1395, 135, 1.5, '#fff')}${spark(1456, 232, .7, '#111')}
+<rect x="48" y="306" width="1440" height="370" rx="60" fill="#111"/>
+<rect x="558" y="342" width="420" height="68" rx="34" fill="#ffd21f"/>
+<text x="768" y="387" text-anchor="middle" ${F} font-size="30" font-weight="900" fill="#111" letter-spacing="6">KODE VOUCHER</text>
+<text x="768" y="${Math.round(540 + fsCode * 0.36)}" text-anchor="middle" ${F} font-size="${fsCode}" font-weight="900" fill="#fff" textLength="${codeW}" lengthAdjust="spacingAndGlyphs">${esc(kode)}</text>
+<rect x="48" y="704" width="560" height="210" rx="50" fill="#fff"/>
+<text x="92" y="762" ${F} font-size="28" font-weight="800" fill="#6b6b6b" letter-spacing="6">HARGA</text>
+<text x="92" y="872" ${F} font-size="${fsH}" font-weight="900" fill="#111" textLength="${hW}" lengthAdjust="spacingAndGlyphs">${esc(angka)}</text>
+<rect x="632" y="704" width="470" height="210" rx="50" fill="#1740d6"/>
+<text x="676" y="762" ${F} font-size="28" font-weight="800" fill="#ffd21f" letter-spacing="6">MASA AKTIF</text>
+<text x="676" y="868" ${F} font-size="${fsMasa}" font-weight="900" fill="#fff" textLength="${masaW}" lengthAdjust="spacingAndGlyphs">${esc(masa)}</text>
+<rect x="1126" y="704" width="362" height="210" rx="50" fill="#ff8a00"/>
+<g fill="none" stroke="#111" stroke-width="24" stroke-linecap="round"><path d="M1232 790a106 106 0 0 1 150 0M1264 825a62 62 0 0 1 86 0"/></g><circle cx="1307" cy="864" r="19" fill="#111"/>
+<text x="768" y="978" text-anchor="middle" ${F} font-size="38" font-weight="800" fill="#111">Tetap Terhubung, Kapan Saja!</text>
 </g>
 </svg>`;
 }
@@ -1716,7 +1767,7 @@ function vouchersHTML() {
           <label class="field"><span>Panjang kode (digit)</span><input type="number" name="digit" min="4" max="10" value="${esc(c.digit)}" required></label>
           <label class="field"><span>Masa aktif</span><input name="masa" list="vMasa" value="${esc(c.masa)}" placeholder="Contoh: 1 Hari" required>
             <datalist id="vMasa"><option value="1 Jam"><option value="3 Jam"><option value="1 Hari"><option value="3 Hari"><option value="7 Hari"><option value="30 Hari"></datalist></label>
-          <label class="field"><span>Gaya desain</span><select name="gaya"><option value="modern" ${c.gaya !== 'hitam' ? 'selected' : ''}>Modern (kuning)</option><option value="hitam" ${c.gaya === 'hitam' ? 'selected' : ''}>Mode hitam</option></select></label>
+          <label class="field"><span>Gaya desain</span><select name="gaya"><option value="modern" ${c.gaya !== 'hitam' ? 'selected' : ''}>Modern kuning</option><option value="hitam" ${c.gaya === 'hitam' ? 'selected' : ''}>Modern hitam</option></select></label>
           <label class="field"><span>Harga (Rp)</span><input type="number" name="harga" min="0" step="500" value="${esc(c.harga)}" required></label>
         </div>
         <div class="modal-actions" style="margin-top:18px"><button class="btn btn-primary" type="submit">Buat Voucher</button></div>
