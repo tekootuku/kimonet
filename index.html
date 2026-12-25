@@ -1770,7 +1770,7 @@ function vouchersHTML() {
           <label class="field"><span>Panjang kode (digit)</span><input type="number" name="digit" min="4" max="10" value="${esc(c.digit)}" required></label>
           <label class="field"><span>Masa aktif</span><input name="masa" list="vMasa" value="${esc(c.masa)}" placeholder="Contoh: 1 Hari" required>
             <datalist id="vMasa"><option value="1 Jam"><option value="3 Jam"><option value="1 Hari"><option value="3 Hari"><option value="7 Hari"><option value="30 Hari"></datalist></label>
-          <label class="field"><span>Gaya desain</span><select name="gaya"><option value="modern" ${c.gaya !== 'hitam' ? 'selected' : ''}>Modern (kuning)</option><option value="hitam" ${c.gaya === 'hitam' ? 'selected' : ''}>Mode hitam</option></select></label>
+          <label class="field"><span>Gaya desain</span><select name="gaya"><option value="modern" ${c.gaya !== 'hitam' ? 'selected' : ''}>Mode kuning</option><option value="hitam" ${c.gaya === 'hitam' ? 'selected' : ''}>Mode hitam</option></select></label>
           <label class="field"><span>Harga (Rp)</span><input type="number" name="harga" min="0" step="500" value="${esc(c.harga)}" required></label>
         </div>
         <div class="modal-actions" style="margin-top:18px"><button class="btn btn-primary" type="submit">Buat Voucher</button></div>
