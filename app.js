@@ -1845,13 +1845,14 @@ function voucherModernSVG(v, uid = "m", standalone = false) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1536 1024" width="1536" height="1024" role="img" aria-label="Voucher ${esc(kode)}">
 <defs>
 <linearGradient id="${uid}b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe14a"/><stop offset="1" stop-color="#ffc300"/></linearGradient>
+<filter id="${uid}o" x="-4%" y="-6%" width="108%" height="112%"><feMorphology in="SourceAlpha" operator="dilate" radius="5" result="d"/><feFlood flood-color="#fff"/><feComposite in2="d" operator="in" result="w"/><feMerge><feMergeNode in="w"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
 <clipPath id="${uid}c"><rect width="1536" height="1024"/></clipPath>
 </defs>
 <g clip-path="url(#${uid}c)">
 <rect width="1536" height="1024" fill="url(#${uid}b)"/>
 <circle cx="1500" cy="30" r="270" fill="#ff8a00" opacity=".35"/>
 <circle cx="1500" cy="30" r="170" fill="#ff8a00" opacity=".4"/>
-${logo}
+<g filter="url(#${uid}o)">${logo}</g>
 <text x="556" y="150" ${F} font-size="78" font-weight="900" fill="#111" letter-spacing="-2">Internet Cepat</text>
 <text x="556" y="240" ${F} font-size="78" font-weight="900" fill="#111" letter-spacing="-2">&amp; Stabil</text>
 ${spark(1395, 135, 1.5, "#fff")}${spark(1456, 232, 0.7, "#111")}
@@ -1902,7 +1903,7 @@ function voucherHitamSVG(v, uid = "h", standalone = false) {
 <linearGradient id="${uid}y" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffdd55"/><stop offset="1" stop-color="#ffb400"/></linearGradient>
 <radialGradient id="${uid}g" cx=".1" cy="1" r=".7"><stop offset="0" stop-color="#ffc81e" stop-opacity=".15"/><stop offset="1" stop-color="#ffc81e" stop-opacity="0"/></radialGradient>
 <pattern id="${uid}d" width="32" height="32" patternUnits="userSpaceOnUse"><circle cx="16" cy="16" r="2.4" fill="#fff" opacity=".07"/></pattern>
-<filter id="${uid}o" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncR type="linear" slope="1.7" intercept="0.1"/><feFuncG type="linear" slope="1.7" intercept="0.1"/><feFuncB type="linear" slope="1.5" intercept="0.12"/></feComponentTransfer></filter>
+<filter id="${uid}o" x="-4%" y="-6%" width="108%" height="112%"><feMorphology in="SourceAlpha" operator="dilate" radius="5" result="d"/><feFlood flood-color="#fff"/><feComposite in2="d" operator="in" result="w"/><feMerge><feMergeNode in="w"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
 <clipPath id="${uid}c"><rect width="1536" height="1024"/></clipPath>
 </defs>
 <g clip-path="url(#${uid}c)">
