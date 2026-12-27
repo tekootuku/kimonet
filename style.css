@@ -97,7 +97,6 @@ body {
 .brand-image-only {
   justify-content: center;
   padding: 4px 6px 14px;
-  border-bottom: 1px solid var(--line-2);
 }
 .sidebar-logo-image {
   display: block;
@@ -105,7 +104,6 @@ body {
   max-width: 200px;
   height: auto;
   object-fit: contain;
-  mix-blend-mode: multiply;
 }
 .nav {
   display: flex;
@@ -1547,7 +1545,9 @@ td.num {
 .login-logo-mobile {
   display: none;
   margin: 0 auto 16px;
-  border: 1px solid var(--line);
+  background: transparent;
+  padding: 0;
+  border: 0;
 }
 .login-form {
   min-width: 0;
@@ -1810,5 +1810,206 @@ td.num {
   .login-form.shake,
   .login-btn.loading::before {
     animation: none;
+  }
+}
+
+/* ---------- Tabel jadi kartu di ponsel (Pelanggan & Pembayaran) ---------- */
+.icon-btn em {
+  display: none;
+}
+@media (max-width: 720px) {
+  .table-wrap {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    overflow: visible;
+  }
+  table.rt {
+    min-width: 0;
+    display: block;
+  }
+  table.rt thead {
+    display: none;
+  }
+  table.rt tbody {
+    display: grid;
+    gap: 12px;
+  }
+  table.rt tbody tr {
+    display: grid;
+    grid-template-columns: 1.25fr 1fr 0.8fr;
+    column-gap: 10px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    padding: 16px;
+    box-shadow: var(--shadow);
+  }
+  table.rt tbody td {
+    display: block;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+  table.rt td.c-cust {
+    grid-column: 1 / -1;
+    padding-right: 84px;
+  }
+  table.rt-cust td.c-status {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+  }
+  table.rt tbody tr {
+    position: relative;
+  }
+  table.rt-cust td.c-addr {
+    grid-column: 1 / -1;
+    margin: 12px 0 0;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--line-2);
+  }
+  table.rt-cust .addr {
+    max-width: none;
+    white-space: normal;
+    font-size: 12.5px;
+    color: var(--ink-2);
+  }
+  table.rt td[data-label] {
+    margin-top: 12px;
+  }
+  table.rt td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 3px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: var(--muted);
+  }
+  table.rt td .amt {
+    font-weight: 800;
+    font-size: 13.5px;
+  }
+  table.rt td.c-paket {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  /* status & catatan pembayaran */
+  table.rt-pay td.c-status {
+    grid-column: 1 / -1;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px dashed var(--line);
+  }
+  table.rt-pay td.c-status .balance-note,
+  table.rt-pay td.c-status .arrears-note {
+    display: block;
+    margin-top: 6px;
+    white-space: normal;
+  }
+  table.rt-pay td.c-status .pay-date {
+    display: inline-block;
+    margin-left: 6px;
+  }
+  /* tombol aksi: area sentuh besar */
+  table.rt td.c-act {
+    grid-column: 1 / -1;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line-2);
+  }
+  table.rt .row-actions {
+    flex-wrap: wrap;
+    justify-content: stretch;
+    gap: 8px;
+  }
+  table.rt .row-actions .btn {
+    flex: 1 1 calc(50% - 4px);
+    min-height: 42px;
+    justify-content: center;
+    white-space: normal;
+    text-align: center;
+  }
+  table.rt .row-actions .btn-primary {
+    flex-basis: 100%;
+    order: -1;
+    min-height: 46px;
+  }
+  table.rt .row-actions .icon-btn {
+    flex: 1 1 calc(50% - 4px);
+    width: auto;
+    min-height: 42px;
+    border-radius: 999px;
+    gap: 6px;
+    border: 1px solid var(--line);
+    background: #fff;
+  }
+  table.rt .row-actions .icon-btn em {
+    display: inline;
+    font-style: normal;
+    font-size: 12.5px;
+    font-weight: 700;
+  }
+  table.rt .row-actions .icon-btn.danger {
+    color: var(--red);
+    border-color: rgba(198, 45, 45, 0.25);
+    background: var(--red-soft);
+  }
+  .table-empty {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+  }
+  table.rt tbody tr:has(.table-empty) {
+    display: block;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+    background: transparent;
+  }
+  /* judul halaman, bulan, ringkasan */
+  .page-head {
+    align-items: stretch;
+  }
+  .head-actions input[type="month"] {
+    width: 100% !important;
+  }
+  .toolbar .muted.small {
+    margin-left: 0 !important;
+    width: 100%;
+  }
+  /* riwayat pembayaran: nominal di kiri, tombol di kanan */
+  .hist-row {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    gap: 4px 8px;
+    align-items: center;
+    padding: 14px 2px;
+  }
+  .hist-row .list-main {
+    grid-column: 1 / -1;
+  }
+  .hist-row .list-meta {
+    white-space: normal;
+    line-height: 1.45;
+  }
+  .hist-row .list-amt {
+    grid-column: 1;
+    font-size: 15px;
+    font-weight: 800;
+  }
+  .hist-row .icon-btn {
+    width: 42px;
+    height: 42px;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    background: #fff;
+  }
+  .hist-row .icon-btn.danger {
+    color: var(--red);
+    background: var(--red-soft);
+    border-color: rgba(198, 45, 45, 0.25);
   }
 }

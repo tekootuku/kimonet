@@ -1463,7 +1463,7 @@ function customersHTML() {
     </div>
 
     <div class="card table-wrap">
-      <table>
+      <table class="rt rt-cust">
         <thead><tr>
           <th>Pelanggan</th><th>Alamat</th><th>Paket</th><th>Biaya</th><th>Jatuh Tempo</th><th>Status</th><th style="text-align:right">Aksi</th>
         </tr></thead>
@@ -1493,15 +1493,15 @@ function paintCustomers() {
     .map(
       (c) => `
     <tr>
-      <td>${custCell(c)}</td>
-      <td><div class="addr" title="${esc(c.alamat)}">${esc(c.alamat || "—")}</div></td>
-      <td>${esc(c.paket || "—")}</td>
-      <td class="num"><span class="amt">${rp(c.biaya)}</span></td>
-      <td><span class="due-day ${c.status === "aktif" && !paid.has(c.id) ? "warn" : ""}">Tgl ${c.jatuhTempo}</span></td>
-      <td><span class="badge ${c.status === "aktif" ? "green" : ""}">${c.status === "aktif" ? "Aktif" : "Nonaktif"}</span></td>
-      <td><div class="row-actions">
-        <button class="icon-btn" title="Ubah data" onclick="openCustomer('${c.id}')">${ICONS.edit}</button>
-        <button class="icon-btn danger" title="Hapus" onclick="deleteCustomer('${c.id}')">${ICONS.trash}</button>
+      <td class="c-cust">${custCell(c)}</td>
+      <td class="c-addr"><div class="addr" title="${esc(c.alamat)}">${esc(c.alamat || "—")}</div></td>
+      <td class="c-paket" data-label="Paket">${esc(c.paket || "—")}</td>
+      <td class="num c-biaya" data-label="Biaya"><span class="amt">${rp(c.biaya)}</span></td>
+      <td class="c-due" data-label="Jatuh tempo"><span class="due-day ${c.status === "aktif" && !paid.has(c.id) ? "warn" : ""}">Tgl ${c.jatuhTempo}</span></td>
+      <td class="c-status"><span class="badge ${c.status === "aktif" ? "green" : ""}">${c.status === "aktif" ? "Aktif" : "Nonaktif"}</span></td>
+      <td class="c-act"><div class="row-actions">
+        <button class="icon-btn" title="Ubah data" onclick="openCustomer('${c.id}')">${ICONS.edit}<em>Ubah</em></button>
+        <button class="icon-btn danger" title="Hapus" onclick="deleteCustomer('${c.id}')">${ICONS.trash}<em>Hapus</em></button>
       </div></td>
     </tr>`,
     )
@@ -1544,7 +1544,7 @@ function paymentsHTML() {
     </div>
 
     <div class="card table-wrap">
-      <table>
+      <table class="rt rt-pay">
         <thead><tr>
           <th>Pelanggan</th><th>Paket</th><th>Biaya</th><th>Jatuh Tempo</th><th>Status</th><th style="text-align:right">Aksi</th>
         </tr></thead>
@@ -1584,7 +1584,7 @@ function paintHistory() {
   box.innerHTML = rows.length
     ? rows
         .map(
-          (r) => `<div class="list-row">
+          (r) => `<div class="list-row hist-row">
       <div class="list-main"><div class="list-name">${esc(r.c.nama)}</div>
         <div class="list-meta" style="white-space:normal">Dibayar ${dateLabel(r.p.tanggal)} · untuk ${r.parts.map((x) => monthLabel(x.bulan)).join(", ")} · ${esc(r.p.metode || "—")}</div></div>
       <div class="list-amt">${rp(r.total)}</div>
@@ -1657,7 +1657,7 @@ function paintPayments() {
       const actions = entries
         .map(
           (p) =>
-            `<button class="icon-btn" title="Unduh kuitansi foto" onclick="downloadReceiptImage('${p.id}')">${ICONS.print}</button><button class="icon-btn danger" title="Batalkan pembayaran ini" onclick="cancelPayment('${c.id}','${m}','${p.id}')">${ICONS.trash}</button>`,
+            `<button class="icon-btn" title="Unduh kuitansi foto" onclick="downloadReceiptImage('${p.id}')">${ICONS.print}<em>Kuitansi</em></button><button class="icon-btn danger" title="Batalkan pembayaran ini" onclick="cancelPayment('${c.id}','${m}','${p.id}')">${ICONS.trash}<em>Batalkan</em></button>`,
         )
         .join("");
       const prev = shiftMonth(m, -1),
@@ -1675,7 +1675,7 @@ function paintPayments() {
       const arrearsButton = arrears.length
         ? `<button class="btn btn-ghost btn-sm" title="Bayar tunggakan bulan sebelumnya" onclick="openArrearsPayment('${c.id}')">Tunggakan (${arrears.length})</button>`
         : "";
-      return `<tr><td>${custCell(c)}</td><td>${esc(c.paket || "—")}</td><td class="num"><span class="amt">${rp(c.biaya)}</span></td><td><span class="due-day">Tgl ${c.jatuhTempo}</span></td><td>${statusHtml}${entries.length ? `<div class="pay-date">${entries.length} transaksi</div>` : ""}${arrears.length ? `<span class="arrears-note">${arrears.length} bulan sebelumnya belum lunas</span>` : ""}${lastHtml}</td><td><div class="row-actions">${actions}${arrearsButton}${lastButton}${status.complete || m < oldestPayable() ? "" : `<button class="btn btn-primary btn-sm" onclick="openPayment('${c.id}','${m}')">${status.paid ? "Tambah cicilan" : "Catat bayar"}</button>`}</div></td></tr>`;
+      return `<tr><td class="c-cust">${custCell(c)}</td><td class="c-paket" data-label="Paket">${esc(c.paket || "—")}</td><td class="num c-biaya" data-label="Biaya"><span class="amt">${rp(c.biaya)}</span></td><td class="c-due" data-label="Jatuh tempo"><span class="due-day">Tgl ${c.jatuhTempo}</span></td><td class="c-status">${statusHtml}${entries.length ? `<div class="pay-date">${entries.length} transaksi</div>` : ""}${arrears.length ? `<span class="arrears-note">${arrears.length} bulan sebelumnya belum lunas</span>` : ""}${lastHtml}</td><td class="c-act"><div class="row-actions">${actions}${arrearsButton}${lastButton}${status.complete || m < oldestPayable() ? "" : `<button class="btn btn-primary btn-sm" onclick="openPayment('${c.id}','${m}')">${status.paid ? "Tambah cicilan" : "Catat bayar"}</button>`}</div></td></tr>`;
     })
     .join("");
 }
@@ -1851,7 +1851,6 @@ function voucherModernSVG(v, uid = "m", standalone = false) {
 <rect width="1536" height="1024" fill="url(#${uid}b)"/>
 <circle cx="1500" cy="30" r="270" fill="#ff8a00" opacity=".35"/>
 <circle cx="1500" cy="30" r="170" fill="#ff8a00" opacity=".4"/>
-<rect x="48" y="48" width="460" height="230" rx="52" fill="#fff"/>
 ${logo}
 <text x="556" y="150" ${F} font-size="78" font-weight="900" fill="#111" letter-spacing="-2">Internet Cepat</text>
 <text x="556" y="240" ${F} font-size="78" font-weight="900" fill="#111" letter-spacing="-2">&amp; Stabil</text>
@@ -1903,6 +1902,7 @@ function voucherHitamSVG(v, uid = "h", standalone = false) {
 <linearGradient id="${uid}y" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffdd55"/><stop offset="1" stop-color="#ffb400"/></linearGradient>
 <radialGradient id="${uid}g" cx=".1" cy="1" r=".7"><stop offset="0" stop-color="#ffc81e" stop-opacity=".15"/><stop offset="1" stop-color="#ffc81e" stop-opacity="0"/></radialGradient>
 <pattern id="${uid}d" width="32" height="32" patternUnits="userSpaceOnUse"><circle cx="16" cy="16" r="2.4" fill="#fff" opacity=".07"/></pattern>
+<filter id="${uid}o" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncR type="linear" slope="1.7" intercept="0.1"/><feFuncG type="linear" slope="1.7" intercept="0.1"/><feFuncB type="linear" slope="1.5" intercept="0.12"/></feComponentTransfer></filter>
 <clipPath id="${uid}c"><rect width="1536" height="1024"/></clipPath>
 </defs>
 <g clip-path="url(#${uid}c)">
@@ -1910,8 +1910,7 @@ function voucherHitamSVG(v, uid = "h", standalone = false) {
 <rect width="1090" height="1024" fill="url(#${uid}d)"/>
 <rect width="1090" height="1024" fill="url(#${uid}g)"/>
 ${arcs(900, 1010, "#ffc81e", 22, 0.1)}
-<rect x="64" y="60" width="440" height="220" rx="56" fill="#fff"/>
-${logo}
+<g filter="url(#${uid}o)">${logo}</g>
 <text x="556" y="150" ${F} font-size="54" font-weight="800" fill="#fff">Internet Cepat</text>
 <text x="556" y="218" ${F} font-size="54" font-weight="800" fill="#ffc81e">&amp; Stabil</text>
 <text x="70" y="404" ${F} font-size="30" font-weight="800" fill="#ffc81e" letter-spacing="12">KODE VOUCHER</text>
