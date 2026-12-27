@@ -1051,21 +1051,6 @@ td.num {
   background: #8a5200;
 }
 
-/* ---------- Layar kunci ---------- */
-#lockScreen {
-  background:
-    radial-gradient(700px 400px at 80% 0%, rgba(255, 200, 30, 0.35), transparent 60%),
-    radial-gradient(600px 400px at 0% 100%, rgba(255, 200, 30, 0.18), transparent 60%), var(--bg) !important;
-}
-#lockScreen .card {
-  border-radius: 30px;
-  padding: 30px 26px;
-  box-shadow: var(--shadow-lg);
-}
-#lockScreen .btn-primary {
-  padding: 13px 19px;
-}
-
 /* ---------- Print / receipt ---------- */
 #print-area {
   display: none;
@@ -1458,5 +1443,372 @@ td.num {
     scroll-behavior: auto !important;
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* ---------- Login admin (senada dasbor) ---------- */
+.login {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  overflow: auto;
+  background:
+    radial-gradient(900px 420px at 100% -10%, rgba(255, 200, 30, 0.22), transparent 60%),
+    radial-gradient(700px 380px at -10% 110%, rgba(255, 200, 30, 0.1), transparent 60%), var(--bg);
+}
+.login-shell {
+  width: 100%;
+  max-width: 860px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 28px;
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+  animation: loginIn 0.5s var(--ease);
+}
+@keyframes loginIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+}
+/* panel kiri: seperti kartu statistik hitam di dasbor */
+.login-hero {
+  position: relative;
+  overflow: hidden;
+  padding: 34px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 28px;
+  color: #fff;
+  background: var(--ink);
+}
+.login-hero::after {
+  content: "";
+  position: absolute;
+  top: -90px;
+  right: -90px;
+  width: 280px;
+  height: 280px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 200, 30, 0.3), transparent 68%);
+  pointer-events: none;
+}
+.login-hero > * {
+  position: relative;
+  z-index: 1;
+}
+.login-hero h2 {
+  margin: 0;
+  font-size: 26px;
+  line-height: 1.22;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.login-hero ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+  font-size: 13.5px;
+  color: #c9c7bf;
+}
+.login-hero li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.login-hero li span {
+  flex: 0 0 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--primary);
+}
+.login-logo {
+  width: 160px;
+  background: #fff;
+  border-radius: 18px;
+  padding: 8px;
+  line-height: 0;
+}
+.login-logo img {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.login-logo-mobile {
+  display: none;
+  margin: 0 auto 16px;
+  border: 1px solid var(--line);
+}
+.login-form {
+  min-width: 0;
+  padding: 44px 40px 30px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.login-badge {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--gold-ink);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.login-badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.login-form h1 {
+  margin: 14px 0 6px;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  color: var(--ink);
+}
+.login-sub {
+  margin: 0 0 26px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.login-label {
+  font-size: 13px;
+  font-weight: 700;
+  margin-bottom: 10px;
+}
+/* kotak PIN 6 digit: terisi = hitam + titik kuning (seperti avatar dasbor) */
+.login-pin {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: text;
+}
+.login-pin input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  font-size: 16px;
+  cursor: text;
+}
+.pin-boxes {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 8px;
+  pointer-events: none;
+}
+.pin-box {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  border: 1.5px solid var(--line);
+  border-radius: 16px;
+  background: #fff;
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--primary);
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s,
+    background 0.15s,
+    transform 0.15s var(--ease);
+}
+.pin-box.filled {
+  background: var(--ink);
+  border-color: var(--ink);
+  font-size: 13px;
+  transform: scale(1.03);
+}
+.login-pin.reveal .pin-box.filled {
+  font-size: 22px;
+}
+.pin-box.cur {
+  border-color: var(--primary-strong);
+  box-shadow: 0 0 0 4px rgba(255, 200, 30, 0.3);
+}
+.login-eye {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: #fff;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.login-eye svg {
+  width: 19px;
+  height: 19px;
+}
+.login-eye:hover {
+  background: var(--line-2);
+}
+.login-eye.on {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--gold-ink);
+}
+.login-err {
+  min-height: 20px;
+  margin: 10px 2px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--red);
+}
+.login-btn {
+  height: 52px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #111;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  box-shadow: 0 10px 22px -12px rgba(230, 174, 0, 0.9);
+  transition:
+    transform 0.15s var(--ease),
+    background 0.2s,
+    box-shadow 0.2s;
+}
+.login-btn:hover {
+  background: var(--primary-2);
+  box-shadow: 0 14px 26px -12px rgba(230, 174, 0, 0.95);
+}
+.login-btn:active {
+  transform: scale(0.98);
+}
+.login-btn:disabled {
+  cursor: progress;
+  opacity: 0.85;
+}
+.login-btn.loading span::after {
+  content: "…";
+}
+.login-btn.loading::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(17, 17, 17, 0.25);
+  border-top-color: #111;
+  animation: loginSpin 0.7s linear infinite;
+}
+@keyframes loginSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* kotak info seperti status sinkron di sidebar */
+.login-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 18px 0 0;
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: var(--primary-soft);
+  border: 1px solid rgba(230, 174, 0, 0.35);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--gold-ink);
+}
+.login-foot i {
+  flex: 0 0 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--green);
+}
+.login-form.shake {
+  animation: loginShake 0.4s;
+}
+@keyframes loginShake {
+  20%,
+  60% {
+    transform: translateX(-8px);
+  }
+  40%,
+  80% {
+    transform: translateX(8px);
+  }
+}
+.login-btn:focus-visible,
+.login-eye:focus-visible {
+  outline: 3px solid #b98900;
+  outline-offset: 2px;
+}
+@media (max-width: 760px) {
+  .login-shell {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 420px;
+  }
+  .login-hero {
+    display: none;
+  }
+  .login-logo-mobile {
+    display: block;
+    width: 150px;
+  }
+  .login-form {
+    padding: 28px 22px 22px;
+  }
+  .login-badge {
+    align-self: center;
+  }
+  .login-form h1,
+  .login-sub {
+    text-align: center;
+  }
+  .login-form h1 {
+    font-size: 24px;
+  }
+  .login-pin,
+  .pin-boxes {
+    gap: 6px;
+  }
+  .pin-box {
+    height: 48px;
+    border-radius: 13px;
+  }
+  .login-eye {
+    flex-basis: 40px;
+    height: 40px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-shell,
+  .login-form.shake,
+  .login-btn.loading::before {
+    animation: none;
   }
 }

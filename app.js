@@ -303,31 +303,109 @@ function setSync(status, err) {
   paintSync();
 }
 
+// Kotak PIN: 6 digit tetap.
+const PIN_LEN = 6;
+function paintPin() {
+  const inp = document.getElementById("lockPin");
+  const box = document.getElementById("lockBoxes");
+  if (!inp || !box) return;
+  const reveal = document.getElementById("lockBoxWrap").classList.contains("reveal");
+  const v = inp.value;
+  const focused = document.activeElement === inp;
+  box.innerHTML = Array.from({ length: PIN_LEN }, (_, k) => {
+    const ch = v[k];
+    const cls =
+      "pin-box" +
+      (ch ? " filled" : "") +
+      (focused && k === Math.min(v.length, PIN_LEN - 1) ? " cur" : "");
+    return `<span class="${cls}">${ch ? (reveal ? esc(ch) : "●") : ""}</span>`;
+  }).join("");
+}
+
 function showLock(wrong) {
   let el = document.getElementById("lockScreen");
   if (!el) {
+    document.getElementById("loadingScreen")?.remove();
     el = document.createElement("div");
     el.id = "lockScreen";
-    el.style.cssText =
-      "position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;background:#fbf7ea";
-    el.innerHTML = `<form id="lockForm" class="card pad" style="width:100%;max-width:340px;text-align:center">
-      <img src="${KIMO_LOGO_DATA}" alt="Logo" style="display:block;width:220px;max-width:100%;height:auto;margin:0 auto 14px;background:#fff;border-radius:10px;padding:5px">
-      <p class="muted small" style="margin:0 0 16px">Masukkan PIN untuk membuka data pelanggan.</p>
-      <input id="lockPin" class="input" type="password" inputmode="numeric" autocomplete="current-password" placeholder="PIN" style="text-align:center;font-size:18px;letter-spacing:.3em">
-      <p id="lockErr" class="small" style="color:var(--red);margin:8px 0 0;min-height:16px"></p>
-      <button class="btn btn-primary" type="submit" style="width:100%;margin-top:6px">Buka</button>
-    </form>`;
+    el.className = "login";
+    el.innerHTML = `
+      <div class="login-shell">
+        <aside class="login-hero">
+          <div class="login-logo"><img src="${KIMO_LOGO_DATA}" alt="Kimo Network"></div>
+          <h2>Kelola pelanggan WiFi<br>dengan rapi.</h2>
+          <ul>
+            <li><span></span>Tagihan &amp; tunggakan otomatis</li>
+            <li><span></span>Kwitansi siap cetak &amp; bagikan</li>
+            <li><span></span>Tersinkron di Google Spreadsheet</li>
+          </ul>
+        </aside>
+        <form id="lockForm" class="login-form" autocomplete="off">
+          <div class="login-logo login-logo-mobile"><img src="${KIMO_LOGO_DATA}" alt="Kimo Network"></div>
+          <span class="login-badge">Panel Admin</span>
+          <h1>Selamat datang kembali</h1>
+          <p class="login-sub">Masukkan PIN admin untuk membuka data pelanggan.</p>
+          <label class="login-label" for="lockPin">PIN</label>
+          <div class="login-pin" id="lockBoxWrap">
+            <input id="lockPin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6" aria-describedby="lockErr" aria-label="PIN admin">
+            <div class="pin-boxes" id="lockBoxes" aria-hidden="true"></div>
+            <button type="button" id="lockEye" class="login-eye" aria-label="Tampilkan PIN">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+          <p id="lockErr" class="login-err" role="alert"></p>
+          <button class="login-btn" id="lockBtn" type="submit"><span>Masuk</span></button>
+          <p class="login-foot"><i></i>Data tersimpan di Google Spreadsheet</p>
+        </form>
+      </div>`;
     document.body.appendChild(el);
+    const inp = el.querySelector("#lockPin");
+    const wrap = el.querySelector("#lockBoxWrap");
+    inp.addEventListener("input", () => {
+      inp.value = inp.value.replace(/\D/g, "").slice(0, PIN_LEN);
+      paintPin();
+      // otomatis masuk setelah 6 digit terisi
+      if (inp.value.length === PIN_LEN && !el.querySelector("#lockBtn").disabled)
+        setTimeout(() => el.querySelector("form")?.requestSubmit(), 180);
+    });
+    inp.addEventListener("focus", paintPin);
+    inp.addEventListener("blur", paintPin);
+    inp.addEventListener("keyup", paintPin);
+    el.querySelector("#lockEye").addEventListener("click", () => {
+      const show = !wrap.classList.contains("reveal");
+      wrap.classList.toggle("reveal", show);
+      el.querySelector("#lockEye").classList.toggle("on", show);
+      paintPin();
+      inp.focus();
+    });
     el.querySelector("form").addEventListener("submit", (e) => {
       e.preventDefault();
-      sync.pin = document.getElementById("lockPin").value.trim();
+      if (inp.value.length < PIN_LEN) {
+        showLock(false);
+        el.querySelector("#lockErr").textContent = "PIN harus " + PIN_LEN + " digit.";
+        return;
+      }
+      sync.pin = inp.value.trim();
       sync.busy = false;
+      el.querySelector("#lockBtn").classList.add("loading");
+      el.querySelector("#lockBtn").disabled = true;
+      el.querySelector("#lockErr").textContent = "";
       pullNow();
     });
   }
-  document.getElementById("lockErr").textContent = wrong ? "PIN salah, coba lagi." : "";
-  const inp = document.getElementById("lockPin");
+  const form = el.querySelector("#lockForm");
+  const btn = el.querySelector("#lockBtn");
+  btn.classList.remove("loading");
+  btn.disabled = false;
+  el.querySelector("#lockErr").textContent = wrong ? "PIN salah, coba lagi." : "";
+  const inp = el.querySelector("#lockPin");
   inp.value = "";
+  paintPin();
+  if (wrong) {
+    form.classList.remove("shake");
+    void form.offsetWidth;
+    form.classList.add("shake");
+  }
   setTimeout(() => inp.focus(), 30);
 }
 function hideLock() {
