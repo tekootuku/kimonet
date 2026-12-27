@@ -1,7 +1,7 @@
 /* =========================================================
    Kimo Network — pencatatan pelanggan, tunggakan & pembayaran WiFi
-   Data disimpan di Google Spreadsheet (sinkron antar perangkat),
-   dengan cache localStorage agar tetap cepat / bisa dibuka offline.
+   Data disimpan HANYA di Google Spreadsheet (sinkron antar perangkat).
+   Tidak ada localStorage/cache di browser: aplikasi butuh koneksi internet.
    ========================================================= */
 
 /* ---------- Utilitas ---------- */
@@ -96,9 +96,6 @@ const PAKET_PRESETS = {
 };
 
 /* ---------- State & penyimpanan ---------- */
-const STORAGE_KEY = "kimo-network.v1";
-const LEGACY_KEY = "wifibill.v1";
-
 function defaultState() {
   return {
     settings: {
@@ -216,35 +213,9 @@ function seed(state) {
   });
 }
 
+// Data awal kosong; isi sebenarnya dimuat dari Spreadsheet oleh pullNow().
 function loadState() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_KEY);
-    if (raw) {
-      const s = JSON.parse(raw);
-      try {
-        localStorage.setItem(STORAGE_KEY, raw);
-      } catch (e) {
-        /* penyimpanan penuh/diblokir */
-      }
-      return {
-        settings: { ...defaultState().settings, ...(s.settings || {}) },
-        customers: Array.isArray(s.customers) ? s.customers : [],
-        payments: Array.isArray(s.payments) ? s.payments : [],
-      };
-    }
-  } catch (e) {
-    console.warn("Gagal memuat data:", e);
-  }
-  const s = defaultState();
-  if (!syncEnabled()) {
-    seed(s);
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
-    } catch (e) {
-      /* abaikan */
-    }
-  }
-  return s;
+  return defaultState();
 }
 
 /* ---------- Sinkron Google Spreadsheet ----------
@@ -292,15 +263,8 @@ function remote(action, payload) {
   });
 }
 
-const PIN_KEY = "kimo-network.pin";
-let savedPin = "";
-try {
-  savedPin = localStorage.getItem(PIN_KEY) || "";
-} catch (e) {
-  /* abaikan */
-}
 const sync = {
-  pin: savedPin,
+  pin: "", // hanya di memori; diminta lagi setiap halaman dibuka
   status: syncEnabled() ? "syncing" : "off",
   dirty: false,
   ready: false,
@@ -312,10 +276,7 @@ const sync = {
 
 function syncLabel() {
   if (sync.status === "off")
-    return [
-      "Penyimpanan lokal",
-      "Sinkron Spreadsheet belum diaktifkan. Data hanya di browser ini.",
-    ];
+    return ["Spreadsheet belum diatur", "Isi SYNC_URL di js/app.js agar data bisa disimpan."];
   if (sync.status === "syncing") return ["Menyinkronkan…", "Menghubungkan ke Google Spreadsheet."];
   if (sync.status === "err")
     return ["Gagal sinkron", (sync.error || "Periksa koneksi") + " — ketuk untuk coba lagi."];
@@ -370,17 +331,31 @@ function showLock(wrong) {
   setTimeout(() => inp.focus(), 30);
 }
 function hideLock() {
-  const el = document.getElementById("lockScreen");
-  if (el) el.remove();
+  ["lockScreen", "loadingScreen"].forEach((id) => document.getElementById(id)?.remove());
+}
+
+// Layar tunggu: mencegah data kosong terlihat/terubah sebelum Spreadsheet selesai dimuat.
+function showLoading(errMsg) {
+  document.getElementById("lockScreen")?.remove();
+  let el = document.getElementById("loadingScreen");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "loadingScreen";
+    el.style.cssText =
+      "position:fixed;inset:0;z-index:9998;display:flex;align-items:center;justify-content:center;padding:20px;background:var(--bg,#f3f3f0)";
+    document.body.appendChild(el);
+  }
+  el.innerHTML = errMsg
+    ? `<div class="card pad" style="max-width:340px;text-align:center">
+        <p style="margin:0 0 6px"><b>Tidak bisa memuat data</b></p>
+        <p class="muted small" style="margin:0 0 14px">${esc(errMsg)}. Periksa koneksi internet lalu coba lagi.</p>
+        <button class="btn btn-primary" onclick="showLoading();pullNow()">Coba lagi</button>
+      </div>`
+    : `<p class="muted" style="font-weight:600">Memuat data dari Google Spreadsheet…</p>`;
 }
 function lockApp() {
   sync.pin = "";
   sync.ready = false;
-  try {
-    localStorage.removeItem(PIN_KEY);
-  } catch (e) {
-    /* abaikan */
-  }
   showLock(false);
 }
 
@@ -418,7 +393,7 @@ async function pullNow(manual) {
   try {
     const r = await remote("get");
     if (!r.initialized) {
-      // Spreadsheet masih kosong: kirim data yang ada di perangkat ini (migrasi pertama kali)
+      // Spreadsheet masih kosong: mulai dari data kosong dan simpan struktur awalnya
       sync.ready = true;
       sync.busy = false;
       hideLock();
@@ -430,21 +405,9 @@ async function pullNow(manual) {
       customers: Array.isArray(r.customers) ? r.customers : [],
       payments: Array.isArray(r.payments) ? r.payments : [],
     };
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch (e) {
-      /* abaikan */
-    }
     sync.ready = true;
     setSync("ok");
     hideLock();
-    if (sync.pin) {
-      try {
-        localStorage.setItem(PIN_KEY, sync.pin);
-      } catch (e) {
-        /* abaikan */
-      }
-    }
     if (
       !document.querySelector("#modal-root .overlay") &&
       !document.activeElement?.closest?.("#view form")
@@ -454,6 +417,7 @@ async function pullNow(manual) {
   } catch (e) {
     setSync("err", e.message);
     if (e.message === "PIN_SALAH") showLock(!!sync.pin);
+    else if (!sync.ready) showLoading(e.message);
   } finally {
     sync.busy = false;
   }
@@ -469,11 +433,6 @@ const ui = {
 };
 
 function save() {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  } catch (e) {
-    toast("Gagal menyimpan data di browser ini", "err");
-  }
   schedulePush();
 }
 
@@ -1734,7 +1693,6 @@ function bindSettings() {
 
 /* ---------- Router & render ---------- */
 /* ---------- Voucher: generator & template ---------- */
-const VOUCHER_KEY = "kimo-network.voucher";
 (() => {
   const el = document.getElementById("vLogoImg");
   if (el) el.setAttribute("href", KIMO_LOGO_DATA);
@@ -1744,29 +1702,10 @@ const voucherStore = (() => {
     cfg: { jumlah: 10, digit: 5, masa: "1 Hari", harga: 2000, gaya: "modern" },
     list: [],
   };
-  try {
-    const s = JSON.parse(localStorage.getItem(VOUCHER_KEY) || "null");
-    if (s && s.cfg && Array.isArray(s.list)) {
-      const store = { cfg: { ...def.cfg, ...s.cfg }, list: s.list, v: 2 };
-      if (s.v !== 2) {
-        store.cfg.gaya = "modern";
-        store.list = s.list.map((x) => ({ ...x, gaya: "modern" }));
-      } // migrasi: desain baru jadi default
-      return store;
-    }
-  } catch (e) {
-    /* abaikan */
-  }
   return def;
 })();
-function saveVoucherStore() {
-  try {
-    voucherStore.v = 2;
-    localStorage.setItem(VOUCHER_KEY, JSON.stringify(voucherStore));
-  } catch (e) {
-    toast("Gagal menyimpan voucher di browser ini", "err");
-  }
-}
+// Voucher hanya di memori (hilang saat halaman ditutup); unduh CSV untuk arsip.
+function saveVoucherStore() {}
 
 function randomDigits(n) {
   const buf = new Uint32Array(n);
@@ -2185,7 +2124,10 @@ route();
 
 /* ---------- Mulai sinkron ---------- */
 paintSync();
-if (syncEnabled()) {
+if (!syncEnabled()) {
+  showLoading("Spreadsheet belum diatur (SYNC_URL kosong)");
+} else {
+  showLoading();
   pullNow();
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) pullNow();
